@@ -1,0 +1,44 @@
+services:
+  app-db:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19
+    container_name: "app-db"
+    restart: always
+    volumes:
+      - app-db-data:/var/lib/postgresql
+    ports:
+      - "5432:5432/tcp"
+    env_file:
+      - ".env-app-db"
+  keycloak-db:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19
+    container_name: "keycloak-db"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql
+    expose:
+      - 5432
+    env_file:
+      - ".env-keycloak-db"
+  keycloak:
+    image: keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 # 26.8.3
+    container_name: "keycloak"
+    restart: always
+    ports:
+      - "8080:8080/tcp"
+    env_file:
+      - ".env-keycloak"
+    command: "start-dev"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+volumes:
+  app-db-data:
+    name: "app-db-data"
+  keycloak-db-data:
+    name: "keycloak-db-data"
