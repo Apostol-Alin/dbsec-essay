@@ -1,0 +1,18 @@
+[env]
+KC_BOOTSTRAP_ADMIN_USERNAME="admin"
+KC_BOOTSTRAP_ADMIN_PASSWORD="nimicnimic"
+POC_USER_PASSWORD="nimicnimic"
+
+
+[tools]
+ansible = "15.1.0"
+pipx = "1.22.0"
+python = "3.15.3"
+task = "3.55.0"
+uv = "0.14.0"
+
+[hooks]
+postinstall = '''
+pip install -r requirements.txt
+ansible-galaxy collection install -r requirements.y*ml -p ./.ansible/collections/
+'''

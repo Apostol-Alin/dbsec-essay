@@ -1,0 +1,28 @@
+version: 3
+
+tasks:
+  build:postgresql:
+    desc: Build the custom postgres image required for the POC
+    cmds:
+      - cmd: docker build -t pg-oidc-test ./images/postgresql/
+  build:psqltester:
+    desc: Build the custom tester image for the POC
+    cmds:
+      - cmd: docker build -t psqltester ./images/psqltester/
+  up:psql:container:
+    desc: Run a postgres container to validate oidc POC
+    cmds:
+      - cmd: sudo docker run --name tester --network essay_default -d psqltester
+      # PGOAUTHDEBUG=UNSAFE:http psql 'host=app-db dbname=employees user=pgreader oauth_issuer=http://keycloak:8080/realms/pgrealm oauth_client_id=postgres'
+  poc:setup:
+    desc: Start the POC
+    cmds:
+      - cmd: sudo docker compose up -d
+      - cmd: ansible-playbook keycloak.play.yaml
+      - task: up:psql:container
+
+  poc:cleanup:
+    desc: Cleanup the POC
+    cmds:
+      - cmd: sudo docker rm -f tester
+      - cmd: sudo docker compose down -v

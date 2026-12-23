@@ -1,0 +1,128 @@
+---
+- name: Configure Keycloak for PostgreSQL OIDC
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    keycloak_url: "http://localhost:8080"
+    keycloak_admin_user: "{{ lookup('ansible.builtin.env', 'KC_BOOTSTRAP_ADMIN_USERNAME') }}"
+    keycloak_admin_password: "{{ lookup('ansible.builtin.env', 'KC_BOOTSTRAP_ADMIN_PASSWORD') }}"
+    poc_user_password: "{{ lookup('ansible.builtin.env', 'POC_USER_PASSWORD') }}"
+
+    realm_name: pgrealm
+    client_id: postgres
+    scope_name: pgscope
+
+    poc_users:
+      - username: aapostol
+        email: aapostol@test.ro
+        first_name: Alin
+        last_name: Apostol
+      - username: aapostol2
+        email: aapostol2@test2.ro
+        first_name: Alin-Constantin
+        last_name: Apostol
+
+  pre_tasks:
+    - name: Check required credentials are set
+      ansible.builtin.assert:
+        that:
+          - keycloak_admin_user | length > 0
+          - keycloak_admin_password | length > 0
+          - poc_user_password | length > 0
+        fail_msg: "Set KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD and POC_USER_PASSWORD"
+        quiet: true
+
+    - name: Wait Keycloak to be ready
+      ansible.builtin.uri:
+        url: "http://localhost:9000"
+        status_code: 200
+      register: response
+      until: response.status == 200
+      retries: 20
+      delay: 5
+
+  tasks:
+    - name: Create the realm
+      middleware_automation.keycloak.keycloak_realm:
+        auth_keycloak_url: "{{ keycloak_url }}"
+        auth_realm: master
+        auth_username: "{{ keycloak_admin_user }}"
+        auth_password: "{{ keycloak_admin_password }}"
+        realm: "{{ realm_name }}"
+        display_name: PostgreSQL OIDC POC
+        enabled: true
+        state: present
+      delegate_to: localhost
+
+    - name: Create the pgscope client scope with the email claim
+      middleware_automation.keycloak.keycloak_client_scope:
+        auth_keycloak_url: "{{ keycloak_url }}"
+        auth_realm: master
+        auth_username: "{{ keycloak_admin_user }}"
+        auth_password: "{{ keycloak_admin_password }}"
+        realm: "{{ realm_name }}"
+        name: "{{ scope_name }}"
+        description: Scope required by the PostgreSQL pg_hba.conf entry
+        protocol: openid-connect
+        protocol_mappers:
+          - name: email
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            config:
+              user.attribute: email
+              claim.name: email
+              jsonType.label: String
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+        state: present
+      delegate_to: localhost
+
+    - name: Create the public client for the device authorization flow
+      middleware_automation.keycloak.keycloak_client:
+        auth_keycloak_url: "{{ keycloak_url }}"
+        auth_realm: master
+        auth_username: "{{ keycloak_admin_user }}"
+        auth_password: "{{ keycloak_admin_password }}"
+        realm: "{{ realm_name }}"
+        client_id: "{{ client_id }}"
+        name: PostgreSQL client
+        protocol: openid-connect
+        public_client: true
+        standard_flow_enabled: false
+        implicit_flow_enabled: false
+        direct_access_grants_enabled: false
+        service_accounts_enabled: false
+        attributes:
+          oauth2.device.authorization.grant.enabled: "true"
+        default_client_scopes:
+          - email
+          - "{{ scope_name }}"
+        state: present
+      delegate_to: localhost
+
+    - name: Create the POC users
+      middleware_automation.keycloak.keycloak_user:
+        auth_keycloak_url: "{{ keycloak_url }}"
+        auth_realm: master
+        auth_username: "{{ keycloak_admin_user }}"
+        auth_password: "{{ keycloak_admin_password }}"
+        realm: "{{ realm_name }}"
+        username: "{{ item.username }}"
+        email: "{{ item.email }}"
+        email_verified: true
+        first_name: "{{ item.first_name }}"
+        last_name: "{{ item.last_name }}"
+        enabled: true
+        credentials:
+          - type: password
+            value: "{{ poc_user_password }}"
+            temporary: false
+        state: present
+      loop: "{{ poc_users }}"
+      loop_control:
+        label: "{{ item.username }}"
+      no_log: true
+      delegate_to: localhost
