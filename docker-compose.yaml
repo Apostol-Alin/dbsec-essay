@@ -2,6 +2,8 @@ services:
   app-db:
     image: pg-oidc-test # custom postgres:19 with oidc validator module
     container_name: "app-db"
+    networks:
+      - essay
     restart: always
     volumes:
       - app-db-data:/var/lib/postgresql
@@ -19,6 +21,8 @@ services:
   keycloak-db:
     image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19
     container_name: "keycloak-db"
+    networks:
+      - essay
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d keycloak"]
@@ -35,6 +39,8 @@ services:
   keycloak:
     image: keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 # 26.8.3
     container_name: "keycloak"
+    networks:
+      - essay
     restart: always
     ports:
       - "8080:8080/tcp"
@@ -58,3 +64,7 @@ volumes:
     name: "app-db-data"
   keycloak-db-data:
     name: "keycloak-db-data"
+networks:
+  essay:
+    driver: bridge
+    name: "essay"
